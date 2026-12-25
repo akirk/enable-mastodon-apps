@@ -99,7 +99,7 @@ class Timeline_Deduplication_Test extends Mastodon_API_TestCase {
 		return wp_list_pluck( $this->timeline->api_timelines( null, $request )->get_data(), 'id' );
 	}
 
-	public function test_returned_page_is_deduplicated_without_filling_the_limit() {
+	public function test_returned_page_is_deduplicated_and_preserves_boosts() {
 		$first     = $this->cached_post( 'test_cache_primary', 'https://example.org/shared' );
 		$older     = $this->cached_post( 'test_cache_primary', 'https://example.org/older' );
 		$duplicate = $this->cached_post( 'test_cache_secondary', 'https://example.org/shared' );
@@ -127,6 +127,41 @@ class Timeline_Deduplication_Test extends Mastodon_API_TestCase {
 			)
 		);
 		$this->assertSame( $first, apply_filters( 'mastodon_api_status', null, $first, array() )->id );
+	}
+
+	public function test_refresh_fills_a_page_and_keeps_the_gap_page_reachable() {
+		$old = $this->cached_post( 'test_cache_primary', 'https://example.org/old' );
+		$third = $this->cached_post( 'test_cache_primary', 'https://example.org/third' );
+		$third_copy = $this->cached_post( 'test_cache_secondary', 'https://example.org/third' );
+		$second = $this->cached_post( 'test_cache_primary', 'https://example.org/second' );
+		$second_copy = $this->cached_post( 'test_cache_secondary', 'https://example.org/second' );
+		$newest = $this->cached_post( 'test_cache_primary', 'https://example.org/newest' );
+		$newest_copy = $this->cached_post( 'test_cache_secondary', 'https://example.org/newest' );
+
+		$request = new \WP_REST_Request( 'GET', '/enable-mastodon-apps/api/v1/timelines/home' );
+		$request->set_param( 'limit', 3 );
+		$response = $this->timeline->api_timelines( null, $request );
+		$this->assertSame( array( $newest_copy, $second_copy, $third_copy ), wp_list_pluck( $response->get_data(), 'id' ) );
+		parse_str( wp_parse_url( $response->get_links()['next'][0]['href'], PHP_URL_QUERY ), $next );
+		$this->assertSame(
+			array( $third, $old ),
+			$this->page(
+				array(
+					'limit'  => 3,
+					'max_id' => $next['max_id'],
+				)
+			)
+		);
+		$this->assertSame( $third_copy, $next['max_id'] );
+		$this->assertSame(
+			array( $newest, $second, $third ),
+			$this->page(
+				array(
+					'limit'  => 3,
+					'min_id' => $old,
+				)
+			)
+		);
 	}
 
 	public function test_cursor_advances_past_a_discarded_duplicate_at_the_end() {
