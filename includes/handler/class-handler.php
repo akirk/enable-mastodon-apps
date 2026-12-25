@@ -72,83 +72,100 @@ class Handler {
 	 * @return \WP_REST_Response The statuses as a REST response.
 	 */
 	protected function get_posts( $args, $min_id = null, $max_id = null, $deduplicate = false ): \WP_REST_Response {
-		$posts = array();
-
-		// It's possible that the $args are set to something falsy by a filter.
-		if ( $args ) {
-			if ( $min_id ) {
-				$min_filter_handler = function ( $where ) use ( $min_id ) {
-					global $wpdb;
-					return $where . $wpdb->prepare( " AND {$wpdb->posts}.ID > %d", $min_id );
-				};
-				$args['order']      = 'ASC';
-				add_filter( 'posts_where', $min_filter_handler );
-			}
-
-			if ( $max_id ) {
-				$max_filter_handler = function ( $where ) use ( $max_id ) {
-					global $wpdb;
-					return $where . $wpdb->prepare( " AND {$wpdb->posts}.ID < %d", $max_id );
-				};
-				add_filter( 'posts_where', $max_filter_handler );
-			}
-			$posts = get_posts( $args );
-
-			if ( $min_id ) {
-				remove_filter( 'posts_where', $min_filter_handler );
-			}
-			if ( $max_id ) {
-				remove_filter( 'posts_where', $max_filter_handler );
-			}
-		}
-
+		$posts      = array();
 		$statuses   = array();
 		$seen_guids = array();
-		foreach ( $posts as $post ) {
-			/**
-			 * Modify the status data.
-			 *
-			 * @param Entity\Status|null $status  The status data.
-			 * @param int                $post_id The object ID to get the status from.
-			 * @param array              $data    Additional status data.
-			 * @return Entity\Status|null The modified status data.
-			 */
-			$status = apply_filters( 'mastodon_api_status', null, $post->ID, array() );
+		$limit      = isset( $args['posts_per_page'] ) ? (int) $args['posts_per_page'] : 5;
+		$offset     = isset( $args['offset'] ) ? (int) $args['offset'] : 0;
 
-			if ( ! $status ) {
-				continue;
-			}
+		do {
+			$batch       = array();
+			$batch_limit = isset( $args['posts_per_page'] ) ? (int) $args['posts_per_page'] : 5;
 
-			if ( is_wp_error( $status ) ) {
-				error_log( print_r( $status, true ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log,WordPress.PHP.DevelopmentFunctions.error_log_print_r
-				continue;
-			}
+			// It's possible that the $args are set to something falsy by a filter.
+			if ( $args ) {
+				if ( $min_id ) {
+					$min_filter_handler = function ( $where ) use ( $min_id ) {
+						global $wpdb;
+						return $where . $wpdb->prepare( " AND {$wpdb->posts}.ID > %d", $min_id );
+					};
+					$args['order']      = 'ASC';
+					add_filter( 'posts_where', $min_filter_handler );
+				}
 
-			if ( isset( $args['exclude_replies'] ) && $args['exclude_replies'] ) {
-				if ( $status->in_reply_to_id ) {
-					continue;
+				if ( $max_id ) {
+					$max_filter_handler = function ( $where ) use ( $max_id ) {
+						global $wpdb;
+						return $where . $wpdb->prepare( " AND {$wpdb->posts}.ID < %d", $max_id );
+					};
+					add_filter( 'posts_where', $max_filter_handler );
+				}
+				$batch = get_posts( $args );
+				$posts = array_merge( $posts, $batch );
+
+				if ( $min_id ) {
+					remove_filter( 'posts_where', $min_filter_handler );
+				}
+				if ( $max_id ) {
+					remove_filter( 'posts_where', $max_filter_handler );
 				}
 			}
 
-			$app = Mastodon_App::get_current_app();
-			if ( $app && $app->get_media_only() && empty( $status->media_attachments ) ) {
-				continue;
-			}
+			foreach ( $batch as $post ) {
+				/**
+				 * Modify the status data.
+				 *
+				 * @param Entity\Status|null $status  The status data.
+				 * @param int                $post_id The object ID to get the status from.
+				 * @param array              $data    Additional status data.
+				 * @return Entity\Status|null The modified status data.
+				 */
+				$status = apply_filters( 'mastodon_api_status', null, $post->ID, array() );
 
-			if ( ! $status->is_valid() ) {
-				error_log( wp_json_encode( compact( 'status', 'post' ) ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-				continue;
-			}
-
-			if ( $deduplicate && $post->guid && ! isset( $status->reblog ) ) {
-				if ( isset( $seen_guids[ $post->guid ] ) ) {
+				if ( ! $status ) {
 					continue;
 				}
-				$seen_guids[ $post->guid ] = true;
+
+				if ( is_wp_error( $status ) ) {
+					error_log( print_r( $status, true ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log,WordPress.PHP.DevelopmentFunctions.error_log_print_r
+					continue;
+				}
+
+				if ( isset( $args['exclude_replies'] ) && $args['exclude_replies'] ) {
+					if ( $status->in_reply_to_id ) {
+						continue;
+					}
+				}
+
+				$app = Mastodon_App::get_current_app();
+				if ( $app && $app->get_media_only() && empty( $status->media_attachments ) ) {
+					continue;
+				}
+
+				if ( ! $status->is_valid() ) {
+					error_log( wp_json_encode( compact( 'status', 'post' ) ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+					continue;
+				}
+
+				if ( $deduplicate && $post->guid && ! isset( $status->reblog ) ) {
+					if ( isset( $seen_guids[ $post->guid ] ) ) {
+						continue;
+					}
+					$seen_guids[ $post->guid ] = true;
+				}
+
+				$statuses[ $status->id ] = $status;
 			}
 
-			$statuses[ $status->id ] = $status;
-		}
+			// Filtering and deduplication can leave a short page even when more posts exist.
+			// Continue in the integration's query order, keeping duplicate identity across batches.
+			$refill = $deduplicate && $limit > 0 && count( $statuses ) < $limit && count( $batch ) === $batch_limit;
+			if ( $refill ) {
+				$offset                += count( $batch );
+				$args['offset']         = $offset;
+				$args['posts_per_page'] = $limit - count( $statuses );
+			}
+		} while ( $refill );
 
 		usort(
 			$statuses,
