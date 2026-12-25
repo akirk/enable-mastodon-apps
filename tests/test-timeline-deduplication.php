@@ -129,6 +129,19 @@ class Timeline_Deduplication_Test extends Mastodon_API_TestCase {
 		$this->assertSame( $first, apply_filters( 'mastodon_api_status', null, $first, array() )->id );
 	}
 
+	public function test_public_url_and_activitypub_id_identify_the_same_post() {
+		$object_id = 'https://indieweb.social/users/classicweb/statuses/117710704549471187';
+		$public_url = 'https://indieweb.social/@classicweb/117710704549471187';
+		$fallback = $this->cached_post( 'test_cache_primary', $public_url );
+		update_post_meta( (int) $fallback, 'external-id', $object_id );
+		$canonical = $this->cached_post( 'test_cache_secondary', $object_id );
+		$boost = $this->cached_post( 'test_cache_primary', $public_url, true );
+		update_post_meta( (int) $boost, 'external-id', $object_id );
+
+		$this->assertSame( array( $boost, $canonical ), $this->page() );
+		$this->assertSame( array( $fallback ), $this->page( array( 'max_id' => $canonical ) ) );
+	}
+
 	public function test_cursor_advances_past_a_discarded_duplicate_at_the_end() {
 		$first = $this->cached_post( 'test_cache_primary', 'https://example.org/shared' );
 		$this->cached_post( 'test_cache_secondary', 'https://example.org/shared' );

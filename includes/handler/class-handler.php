@@ -141,10 +141,13 @@ class Handler {
 			}
 
 			if ( $deduplicate && $post->guid && ! isset( $status->reblog ) ) {
-				if ( isset( $seen_guids[ $post->guid ] ) ) {
+				// A cache may store the public URL as its GUID and the ActivityPub ID separately.
+				$object_id = get_post_meta( $post->ID, 'external-id', true );
+				$object_id = is_string( $object_id ) && $object_id ? $object_id : $post->guid;
+				if ( isset( $seen_guids[ $object_id ] ) ) {
 					continue;
 				}
-				$seen_guids[ $post->guid ] = true;
+				$seen_guids[ $object_id ] = true;
 			}
 
 			$statuses[ $status->id ] = $status;
