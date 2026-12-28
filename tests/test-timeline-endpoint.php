@@ -67,6 +67,75 @@ class TimelineEndpoint_Test extends Mastodon_API_TestCase {
 		$this->assertNotContains( $remote_comment_post, $ids );
 	}
 
+	/**
+	 * The selected cache is exclusive, including for previously registered apps.
+	 *
+	 * @dataProvider cached_timeline_sources
+	 * @param string|null $source The saved site setting.
+	 * @param string      $expected_type The expected cached post type.
+	 */
+	public function test_home_timeline_uses_one_cached_source( $source, $expected_type ) {
+		$registered_types = array();
+		foreach ( array( 'friend_post_cache', 'ap_post' ) as $post_type ) {
+			if ( ! post_type_exists( $post_type ) ) {
+				register_post_type(
+					$post_type,
+					array(
+						'public'     => true,
+						'taxonomies' => array( 'post_format' ),
+					)
+				);
+				$registered_types[] = $post_type;
+			}
+		}
+		$cache_ids = array();
+		foreach ( array( 'friend_post_cache', 'ap_post' ) as $post_type ) {
+			$cache_ids[ $post_type ] = self::factory()->post->create(
+				array(
+					'post_type'   => $post_type,
+					'post_status' => 'publish',
+					'post_author' => $this->administrator,
+				)
+			);
+			set_post_format( $cache_ids[ $post_type ], 'status' );
+		}
+		if ( null === $source ) {
+			delete_option( 'mastodon_api_cached_post_source' );
+		} else {
+			update_option( 'mastodon_api_cached_post_source', $source );
+		}
+		$this->app->set_view_post_types( array( 'post', 'friend_post_cache', 'ap_post' ) );
+		$queries = array();
+		$capture = function ( $posts, $query ) use ( &$queries ) {
+			if ( array_intersect( array( 'friend_post_cache', 'ap_post' ), (array) $query->get( 'post_type' ) ) ) {
+				$queries[] = wp_list_pluck( $posts, 'ID' );
+			}
+			return $posts;
+		};
+		add_filter( 'posts_results', $capture, 10, 2 );
+		try {
+			$request = $this->api_request( 'GET', '/api/v1/timelines/home' );
+			$request->set_param( 'limit', 80 );
+			$this->dispatch_authenticated( $request );
+		} finally {
+			remove_filter( 'posts_results', $capture, 10 );
+			foreach ( $registered_types as $post_type ) {
+				unregister_post_type( $post_type );
+			}
+		}
+		$this->assertCount( 1, $queries );
+		$this->assertSame( array( $cache_ids[ $expected_type ] ), array_values( array_intersect( $queries[0], array_values( $cache_ids ) ) ) );
+		$this->assertContains( $this->post, $queries[0] );
+	}
+
+	public static function cached_timeline_sources() {
+		return array(
+			'default prefers Friends' => array( null, 'friend_post_cache' ),
+			'explicit Friends'        => array( 'friends', 'friend_post_cache' ),
+			'explicit ActivityPub'    => array( 'activitypub', 'ap_post' ),
+		);
+	}
+
 	public function test_register_routes() {
 		global $wp_rest_server;
 		$routes = $wp_rest_server->get_routes();
