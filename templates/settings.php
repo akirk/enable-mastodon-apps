@@ -29,6 +29,18 @@
 					</td>
 				</tr>
 				<tr>
+					<th scope="row"><label for="mastodon_api_cached_post_source"><?php esc_html_e( 'Home timeline source', 'enable-mastodon-apps' ); ?></label></th>
+					<td>
+						<select id="mastodon_api_cached_post_source" name="mastodon_api_cached_post_source">
+							<?php foreach ( \Enable_Mastodon_Apps\Mastodon_API::get_cached_post_sources() as $source => $label ) : ?>
+								<option value="<?php echo esc_attr( $source ); ?>"<?php selected( $source, \Enable_Mastodon_Apps\Mastodon_API::get_cached_post_source() ); ?>><?php echo esc_html( $label ); ?></option>
+							<?php endforeach; ?>
+						</select>
+						<p class="description"><?php esc_html_e( 'Local posts are always included. Choose whether to also include cached remote posts from an available plugin in all Mastodon apps.', 'enable-mastodon-apps' ); ?></p>
+					</td>
+				</tr>
+
+				<tr>
 					<th scope="row" rowspan="4"><?php esc_html_e( 'Posting', 'enable-mastodon-apps' ); ?></th>
 					<td>
 						<fieldset>

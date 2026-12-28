@@ -55,6 +55,18 @@ class Timeline extends Handler {
 			return array();
 		}
 
+		// Integrations add their caches and enforce access before EMA chooses a source.
+		$source = \Enable_Mastodon_Apps\Mastodon_API::get_cached_post_source();
+		$cache_types = array(
+			'friends'     => 'friend_post_cache',
+			'activitypub' => 'ap_post',
+		);
+		$excluded_types = array_diff( $cache_types, array( $cache_types[ $source ] ?? '' ) );
+		$args['post_type'] = array_values( array_diff( (array) ( $args['post_type'] ?? array() ), $excluded_types ) );
+		if ( empty( $args['post_type'] ) ) {
+			return new \WP_REST_Response( array() );
+		}
+
 		return $this->get_posts( $args, $request->get_param( 'min_id' ), $request->get_param( 'max_id' ), true );
 	}
 
