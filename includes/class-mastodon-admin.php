@@ -240,7 +240,7 @@ class Mastodon_Admin {
 
 		if ( isset( $_POST['mastodon_api_cached_post_source'] ) && is_string( $_POST['mastodon_api_cached_post_source'] ) ) {
 			$source = sanitize_key( wp_unslash( $_POST['mastodon_api_cached_post_source'] ) );
-			if ( in_array( $source, array( 'friends', 'activitypub' ), true ) ) {
+			if ( array_key_exists( $source, Mastodon_API::get_cached_post_sources() ) ) {
 				update_option( 'mastodon_api_cached_post_source', $source, false );
 			}
 		}

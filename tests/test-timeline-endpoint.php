@@ -119,6 +119,7 @@ class TimelineEndpoint_Test extends Mastodon_API_TestCase {
 			$request = $this->api_request( 'GET', '/api/v1/timelines/home' );
 			$request->set_param( 'limit', 80 );
 			$this->dispatch_authenticated( $request );
+			$available_sources = Mastodon_API::get_cached_post_sources();
 		} finally {
 			remove_filter( 'posts_results', $capture, 10 );
 			foreach ( $registered_types as $post_type ) {
@@ -128,6 +129,7 @@ class TimelineEndpoint_Test extends Mastodon_API_TestCase {
 		$this->assertCount( 1, $queries );
 		$this->assertSame( null === $expected_type ? array() : array( $cache_ids[ $expected_type ] ), array_values( array_intersect( $queries[0], array_values( $cache_ids ) ) ) );
 		$this->assertContains( $this->post, $queries[0] );
+		$this->assertSame( $reader_enabled ? array( 'friends', 'activitypub', 'local' ) : array( 'friends', 'local' ), array_keys( $available_sources ) );
 	}
 
 	public static function cached_timeline_sources() {

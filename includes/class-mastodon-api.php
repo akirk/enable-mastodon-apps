@@ -44,14 +44,32 @@ class Mastodon_API {
 	const ANNOUNCE_CPT   = 'ema-announce';
 
 	/**
-	 * Get the remote cache used for home timelines across all apps.
+	 * Get the available sources for home timelines.
 	 *
-	 * @return string The cache source.
+	 * @return array Source keys and labels.
+	 */
+	public static function get_cached_post_sources() {
+		$sources = array();
+		if ( post_type_exists( 'friend_post_cache' ) ) {
+			$sources['friends'] = __( 'Friends', 'enable-mastodon-apps' );
+		}
+		if ( post_type_exists( 'ap_post' ) && get_option( 'activitypub_reader_ui', false ) ) {
+			$sources['activitypub'] = __( 'ActivityPub Reader', 'enable-mastodon-apps' );
+		}
+		$sources['local'] = __( 'Local posts only', 'enable-mastodon-apps' );
+		return $sources;
+	}
+
+	/**
+	 * Get the source used for home timelines across all apps.
+	 *
+	 * @return string The source, falling back to local posts if unavailable.
 	 */
 	public static function get_cached_post_source() {
-		$default = post_type_exists( 'friend_post_cache' ) ? 'friends' : 'activitypub';
+		$sources = self::get_cached_post_sources();
+		$default = key( $sources );
 		$source = get_option( 'mastodon_api_cached_post_source', $default );
-		return in_array( $source, array( 'friends', 'activitypub' ), true ) ? $source : $default;
+		return is_string( $source ) && isset( $sources[ $source ] ) ? $source : 'local';
 	}
 
 	/**
