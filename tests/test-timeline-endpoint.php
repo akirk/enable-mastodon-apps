@@ -72,9 +72,10 @@ class TimelineEndpoint_Test extends Mastodon_API_TestCase {
 	 *
 	 * @dataProvider cached_timeline_sources
 	 * @param string|null $source The saved site setting.
-	 * @param string      $expected_type The expected cached post type.
+	 * @param string|null $expected_type The expected cached post type, or none for local posts.
+	 * @param bool        $reader_enabled Whether the ActivityPub Reader is enabled.
 	 */
-	public function test_home_timeline_uses_one_cached_source( $source, $expected_type ) {
+	public function test_home_timeline_uses_one_cached_source( $source, $expected_type, $reader_enabled ) {
 		$registered_types = array();
 		foreach ( array( 'friend_post_cache', 'ap_post' ) as $post_type ) {
 			if ( ! post_type_exists( $post_type ) ) {
@@ -104,10 +105,11 @@ class TimelineEndpoint_Test extends Mastodon_API_TestCase {
 		} else {
 			update_option( 'mastodon_api_cached_post_source', $source );
 		}
+		update_option( 'activitypub_reader_ui', $reader_enabled ? '1' : '0' );
 		$this->app->set_view_post_types( array( 'post', 'friend_post_cache', 'ap_post' ) );
 		$queries = array();
 		$capture = function ( $posts, $query ) use ( &$queries ) {
-			if ( array_intersect( array( 'friend_post_cache', 'ap_post' ), (array) $query->get( 'post_type' ) ) ) {
+			if ( 80 === $query->get( 'posts_per_page' ) ) {
 				$queries[] = wp_list_pluck( $posts, 'ID' );
 			}
 			return $posts;
@@ -124,15 +126,17 @@ class TimelineEndpoint_Test extends Mastodon_API_TestCase {
 			}
 		}
 		$this->assertCount( 1, $queries );
-		$this->assertSame( array( $cache_ids[ $expected_type ] ), array_values( array_intersect( $queries[0], array_values( $cache_ids ) ) ) );
+		$this->assertSame( null === $expected_type ? array() : array( $cache_ids[ $expected_type ] ), array_values( array_intersect( $queries[0], array_values( $cache_ids ) ) ) );
 		$this->assertContains( $this->post, $queries[0] );
 	}
 
 	public static function cached_timeline_sources() {
 		return array(
-			'default prefers Friends' => array( null, 'friend_post_cache' ),
-			'explicit Friends'        => array( 'friends', 'friend_post_cache' ),
-			'explicit ActivityPub'    => array( 'activitypub', 'ap_post' ),
+			'default prefers Friends' => array( null, 'friend_post_cache', true ),
+			'explicit Friends'        => array( 'friends', 'friend_post_cache', true ),
+			'explicit ActivityPub'    => array( 'activitypub', 'ap_post', true ),
+			'local posts only'        => array( 'local', null, true ),
+			'disabled Reader'         => array( 'activitypub', null, false ),
 		);
 	}
 
