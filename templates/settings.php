@@ -29,6 +29,18 @@
 					</td>
 				</tr>
 				<tr>
+					<th scope="row"><label for="mastodon_api_cached_post_source"><?php esc_html_e( 'Home timeline source', 'enable-mastodon-apps' ); ?></label></th>
+					<td>
+						<select id="mastodon_api_cached_post_source" name="mastodon_api_cached_post_source">
+							<option value="friends"<?php selected( 'friends', \Enable_Mastodon_Apps\Mastodon_API::get_cached_post_source() ); ?>><?php esc_html_e( 'Friends', 'enable-mastodon-apps' ); ?></option>
+							<option value="activitypub"<?php selected( 'activitypub', \Enable_Mastodon_Apps\Mastodon_API::get_cached_post_source() ); ?>><?php esc_html_e( 'ActivityPub Reader', 'enable-mastodon-apps' ); ?></option>
+						</select>
+						<p class="description"><?php esc_html_e( 'Choose which plugin supplies cached remote posts for the home timeline in all Mastodon apps. Local posts are included with either source.', 'enable-mastodon-apps' ); ?></p>
+						<p class="description"><?php esc_html_e( 'The selected plugin must be active. ActivityPub Reader also requires the Reader to be enabled in ActivityPub.', 'enable-mastodon-apps' ); ?></p>
+					</td>
+				</tr>
+
+				<tr>
 					<th scope="row" rowspan="4"><?php esc_html_e( 'Posting', 'enable-mastodon-apps' ); ?></th>
 					<td>
 						<fieldset>

@@ -238,6 +238,13 @@ class Mastodon_Admin {
 			}
 		}
 
+		if ( isset( $_POST['mastodon_api_cached_post_source'] ) && is_string( $_POST['mastodon_api_cached_post_source'] ) ) {
+			$source = sanitize_key( wp_unslash( $_POST['mastodon_api_cached_post_source'] ) );
+			if ( in_array( $source, array( 'friends', 'activitypub' ), true ) ) {
+				update_option( 'mastodon_api_cached_post_source', $source, false );
+			}
+		}
+
 		if ( isset( $_POST['mastodon_api_max_characters'] ) ) {
 			$max_characters = absint( wp_unslash( $_POST['mastodon_api_max_characters'] ) );
 			if ( $max_characters && 500 !== $max_characters ) {

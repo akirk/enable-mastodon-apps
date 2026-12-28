@@ -44,6 +44,17 @@ class Mastodon_API {
 	const ANNOUNCE_CPT   = 'ema-announce';
 
 	/**
+	 * Get the remote cache used for home timelines across all apps.
+	 *
+	 * @return string The cache source.
+	 */
+	public static function get_cached_post_source() {
+		$default = post_type_exists( 'friend_post_cache' ) ? 'friends' : 'activitypub';
+		$source = get_option( 'mastodon_api_cached_post_source', $default );
+		return in_array( $source, array( 'friends', 'activitypub' ), true ) ? $source : $default;
+	}
+
+	/**
 	 * Get the maximum post length advertised to Mastodon apps.
 	 *
 	 * @return int The configured character limit.
